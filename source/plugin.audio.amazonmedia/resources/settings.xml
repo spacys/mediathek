@@ -47,6 +47,13 @@
                         <close>true</close>
                     </control>
                 </setting>
+                <setting id="updateHashes" type="action" label="30126" help="30127">
+                    <level>0</level>
+                    <data>RunPlugin(plugin://plugin.audio.amazonmedia/?mode=updateHashes)</data>
+                    <control type="button" format="action">
+                        <close>true</close>
+                    </control>
+                </setting>
             </group>
             <group id="5">
                 <setting id="proxy" type="string">

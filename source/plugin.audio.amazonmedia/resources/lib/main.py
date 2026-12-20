@@ -20,6 +20,56 @@ class AmazonMedia( AMtools ):
     # search history, by the mode that searches again
     SEARCH_MODES = {'PlayLists': 'searchPlayLists', 'Albums': 'searchAlbums', 'Songs': 'searchSongs', 'Artists': 'searchArtist'}
 
+    def wantsHashes( self ):
+        """
+        Ask the user whether the hashes are to be worked out now. A no is kept until Kodi is closed, so the
+        question does not come with every list.
+        """
+        home = xbmcgui.Window(10000)
+        if home.getProperty('amazonmedia.hashesDeclined'):
+            return False
+        if xbmcgui.Dialog().yesno(self.getTranslation(30128), self.getTranslation(30134)):
+            return True
+        home.setProperty('amazonmedia.hashesDeclined', '1')
+        return False
+
+    def updateHashes( self, auto=False ):
+        """
+        The user's own update of the query hashes: read the scripts of Amazon's web player and work them out
+        :param bool auto:   done by the add-on after the sign-in, a success is only told by a notification
+        """
+        try:
+            tld = self.load().USERTLD
+        except (IOError, AttributeError, ValueError):
+            tld = None
+        tld = tld or self.G['TLDlist'][int(self.getSetting('userTLD') or 0)]
+        dialog = xbmcgui.DialogProgress()
+        dialog.create(self.getTranslation(30128), self.getTranslation(30129).format(0, '?'))
+
+        def progress( done, known ):
+            dialog.update(int(100 * done / max(known, 1)), self.getTranslation(30129).format(done, known))
+            return not dialog.iscanceled()
+        try:
+            result = gql.AMgql().refreshHashes(tld, progress)
+        except Exception as e:
+            self.log('Update of the hashes failed: {}'.format(e), xbmc.LOGERROR)
+            result = False
+        finally:
+            dialog.close()
+        if result is False:
+            text = self.getTranslation(30131)
+        elif result is None:
+            text = self.getTranslation(30132)
+        else:
+            changed, missing, count = result
+            text = self.getTranslation(30130).format(len(changed), count)
+            if missing:
+                text += ' ' + self.getTranslation(30133).format(', '.join(missing))
+        if auto and isinstance(result, tuple) and not result[1]:
+            xbmcgui.Dialog().notification('Information', text, time=5000)
+        else:
+            xbmcgui.Dialog().ok(self.getTranslation(30128), text)
+
     def reqDispatch( self ):
         """
         Dispatch the incoming Addon requests
@@ -43,12 +93,22 @@ class AmazonMedia( AMtools ):
             xbmc.executebuiltin('Notification("Information", {}, 5000, )'.format(self.getTranslation(30076)))
             return
 
+        elif mode == 'updateHashes':
+            self.updateHashes()
+            return
+
         try:
             self.credentials = self.load()
         except IOError: # no credentials available, start logon
             self.credentials = AMlogon().amazonLogon()
             if not self.credentials:
                 return
+
+        # the hashes of the queries belong to the web player the customer meets, they are not built in
+        if not gql.AMgql().haveHashes() and self.wantsHashes():
+            self.updateHashes(auto=True)
+            # once per Kodi session: what the scripts do not tell is told by the dialog, not asked for again
+            xbmcgui.Window(10000).setProperty('amazonmedia.hashesDeclined', '1')
 
         self._c = AMcall()
         self._i = AMitem()
@@ -308,12 +368,12 @@ class AmazonMedia( AMtools ):
                 entries += self.folderEntries( [gql.album(node)], self.ALBUM_FOLDER )
             elif kind == 'Playlist':
                 entries += self.folderEntries( [gql.playlist(node)], {'mode': 'lookup', 'isList': True} )
-            elif kind == 'Category':
+            elif kind == 'Category' and node.get('id'):     # without the category fields there is nothing to open
                 entries += self.genreFolders( [node] )
         return self.nextPage( entries, cursor, sid ), 'albums'
 
     def gqlStations( self, g ):
-        stations = [self.listing(n.get('name'), n['id'], 'stations.jpg') for n in g.stations()]
+        stations = [self.listing(n.get('name') or n.get('title'), n['id'], 'stations.jpg') for n in g.stations()]
         return self.folderEntries( stations, {'mode': 'getStation', 'isList': True} ), 'albums'
 
     def gqlStation( self, g, sid ):

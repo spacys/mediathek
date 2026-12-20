@@ -5,7 +5,7 @@ An Amazon account is necessary to use the service.
 > [!IMPORTANT]
 > Amazon licenses its catalogue in full quality only to a player with a Widevine Verified Media Path. Kodi has one
 > on Android alone.
-> - **Android (e.g. Fire TV):** playback in high quality, as before. Not tried again with 2.3.0 yet.
+> - **Android (e.g. Fire TV):** playback in high quality, as before. Not tried again with 2.3.x yet.
 > - **Linux (Kodi 21 or newer):** songs of the catalogue play in the one quality Amazon licenses without a
 >   Verified Media Path (Opus, about 53 or 165 kbit/s), as in Amazon's web player on a Linux desktop.
 >   Kodi 20 crashes with a current Widevine library and is refused with an old one.

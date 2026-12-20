@@ -220,3 +220,39 @@ msgstr "Réinitialise tous les réglages et supprime la connexion enregistrée."
 msgctxt "#30125"
 msgid "Deletes the stored sign-in. You sign in again the next time you open the add-on."
 msgstr "Supprime la connexion enregistrée. Une nouvelle connexion sera nécessaire à la prochaine ouverture de l'extension."
+
+msgctxt "#30126"
+msgid "Update query hashes"
+msgstr "Mettre à jour les hachages des requêtes"
+
+msgctxt "#30127"
+msgid "Reads the web player of Amazon Music and updates what the add-on needs to ask it. The add-on does this once after the sign-in; use it when lists show an error such as PersistedQueryNotFound."
+msgstr "Lit le lecteur web d'Amazon Music et met à jour ce dont l'add-on a besoin pour l'interroger. Fait une fois après la connexion; à utiliser quand des listes affichent une erreur comme PersistedQueryNotFound."
+
+msgctxt "#30128"
+msgid "Update query hashes"
+msgstr "Mettre à jour les hachages des requêtes"
+
+msgctxt "#30129"
+msgid "Reading script {} of {} …"
+msgstr "Lecture du script {} sur {} …"
+
+msgctxt "#30130"
+msgid "{} query hashes changed, {} scripts of the web player read."
+msgstr "{} hachages de requêtes modifiés, {} scripts du lecteur web lus."
+
+msgctxt "#30131"
+msgid "The scripts of the web player could not be read. Try again later."
+msgstr "Les scripts du lecteur web n'ont pas pu être lus. Réessayez plus tard."
+
+msgctxt "#30132"
+msgid "No query hashes found in the scripts. Nothing was changed."
+msgstr "Aucun hachage de requête trouvé dans les scripts. Rien n'a été modifié."
+
+msgctxt "#30133"
+msgid "Not found in the scripts, so unchanged: {}"
+msgstr "Introuvables dans les scripts, donc inchangés : {}"
+
+msgctxt "#30134"
+msgid "The add-on needs the query data of Amazon's current web player to show your music. Read it now? It takes a moment and needs no further input."
+msgstr "L'add-on a besoin des données de requête du lecteur web actuel d'Amazon pour afficher votre musique. Les lire maintenant ? Cela prend un instant et ne demande aucune saisie."

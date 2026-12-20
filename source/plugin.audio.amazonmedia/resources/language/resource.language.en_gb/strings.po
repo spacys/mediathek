@@ -220,3 +220,39 @@ msgstr ""
 msgctxt "#30125"
 msgid "Deletes the stored sign-in. You sign in again the next time you open the add-on."
 msgstr ""
+
+msgctxt "#30126"
+msgid "Update query hashes"
+msgstr ""
+
+msgctxt "#30127"
+msgid "Reads the web player of Amazon Music and updates what the add-on needs to ask it. The add-on does this once after the sign-in; use it when lists show an error such as PersistedQueryNotFound."
+msgstr ""
+
+msgctxt "#30128"
+msgid "Update query hashes"
+msgstr ""
+
+msgctxt "#30129"
+msgid "Reading script {} of {} …"
+msgstr ""
+
+msgctxt "#30130"
+msgid "{} query hashes changed, {} scripts of the web player read."
+msgstr ""
+
+msgctxt "#30131"
+msgid "The scripts of the web player could not be read. Try again later."
+msgstr ""
+
+msgctxt "#30132"
+msgid "No query hashes found in the scripts. Nothing was changed."
+msgstr ""
+
+msgctxt "#30133"
+msgid "Not found in the scripts, so unchanged: {}"
+msgstr ""
+
+msgctxt "#30134"
+msgid "The add-on needs the query data of Amazon's current web player to show your music. Read it now? It takes a moment and needs no further input."
+msgstr ""

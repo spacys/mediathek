@@ -369,6 +369,8 @@ class AMtools( Singleton ):
         for key, value in data.items():
             self.setSetting( key, value )
         self.delFile( self.dataFile('searches.json') )
+        # the hashes of the queries are worked out anew after the next sign-in
+        self.delFile( self.dataFile('hashes.json') )
         self.clearOldSearches()
         self.resetCredentials()
 

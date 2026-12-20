@@ -15,11 +15,15 @@ What a query answers is turned here into the item data the rest of the add-on kn
 """
 
 import json
+import os
+import re
+import time
 import uuid
 import requests
 import xbmc
 
 from resources.lib.amzcall import AMcall
+from resources.lib import hashes
 
 
 class GqlError(Exception):
@@ -28,26 +32,16 @@ class GqlError(Exception):
 
 class AMgql( AMcall ):
     URL = 'https://gql.music.amazon.{}/'
+    # The hashes of the queries are those of the web player the customer meets: they are worked out from its scripts
+    # by hashes.py after the sign-in and kept in the data folder (hashes.json), none is built in.
+    storedHashes = None
     # The application id of the web player, the same for every customer
     API_KEY = 'amzn1.application.4ff5579ca2e3407aba989a1f5dbdaf69'
-    HASHES = {
-        'ArtistSummary':                '9abfdbd3cc8ef7e8c7466009b2b824fa97cfbd0819fbbecc355045a1711966c7',
-        'ChronologicalAlbumsPage':      '21accd6e4c2fa6ad0a0323ee60eba50afa8a22ff8f581e9e4602e87508e3214a',
-        'AlbumDetailPage':              '45c44e542819fda01fef81c79814f2eb98d548fbfed68631ac38bd55afda36de',
-        'playlistDetail':               'ed7a9eb147b6e58f9e1f97ceff215ed64fc19524b8133cf0e29f621d7901d7a5',
-        'LibraryHomePage':              '8fbb66318689a88a64e1e0b7699cbcdb5cc63c0836b114557a3f3bf6dcbe17e8',
-        'LikedSongsPage':               '7817afff6a4e91b678d6ac2b821255acc230f8745d05493999edd01436b42f32',
-        'LikedAlbumsPage':              'ac0f3868a56af3b23191e0f173701c3bf0ffa71df79001cfbc9d00dcd144cc97',
-        'LibraryArtistsPage':           '23525956998ec205f891c5949bd118f9833dd33500c9f82f2566b7b38a89b012',
-        'MusicHomePage':                '49a8711ccff9b2e050c25196b1295427fde068cfeb538eeb23abf287df0e6bf3',
-        'RecommenderSeeMorePage':       'a4cf0f3baa18092966315d29045ff365c2fc4e9b15252c664a386a47ce9a0a2a',
-        'SpecSearchSeeMorePage':        '470a4cfc5b48502890dc4a7dfbc5f1e0201f1fe8aa06424b91c9311e2c24ee9d',
-        'FollowedPlaylistsPagePage':    'c0ad67804cbb6947455430dc45605d70596519006097f6942b1b821554f01134',
-        'genreCollections':             'bf65faad8f31f422a13a837a8efb5ad409b074e32c1436d85bc028248d63e7f0',
-        'getStations':                  '1beef0ea6eccb6e297dbfd37232eee7dc567478701c6c201a0f336a29aaebad8',
-        'CreateRemoteQueue':            'ce53397897c6a286f02a4da8a869fb8d0033e930c058796a6b2a16543e555512',
-        'LibraryPurchasedPageQuery':    '5d7705c2ee5fc52f598f745f00b2698b77fd50d7e65b7ccc3584ff04cfd96b56'
-    }
+    # The queries of the web player the add-on asks
+    QUERIES = ('ArtistSummary', 'ChronologicalAlbumsPage', 'AlbumDetailPage', 'playlistDetail', 'LibraryHomePage',
+               'LikedSongsPage', 'LikedAlbumsPage', 'LibraryArtistsPage', 'MusicHomePage', 'RecommenderSeeMorePage',
+               'SpecSearchSeeMorePage', 'FollowedPlaylistsPagePage', 'genreCollections', 'getStations',
+               'CreateRemoteQueue', 'LibraryPurchasedPageQuery')
     # What the search answers to "show all", by kind
     SEARCH_TYPES = {'Songs': 'track', 'Albums': 'album', 'PlayLists': 'playlist', 'Artists': 'artist'}
     MORE_PAGE = 30
@@ -56,6 +50,8 @@ class AMgql( AMcall ):
     HOME_SHELF_ITEMS = 15
     GENRE_SHELVES, GENRE_SHELF_ITEMS = 20, 10
     STATIONS = 20
+    # The list the web player opens for its radio stations
+    STATIONS_LIST = 'uri:///recommendations/browse-home/07d6c6c9-0351-445f-be19-d1b254e39523'
     # The web player asks for no more than ten songs after the first of a station
     STATION_SONGS = 10
     # Page sizes as the web player asks for them
@@ -69,7 +65,7 @@ class AMgql( AMcall ):
     def query( self, name, variables ):
         """
         Ask one query of the web player
-        :param str name:        name of the query, a key of HASHES
+        :param str name:        name of the query, one of QUERIES
         :param dict variables:  its variables
         :return: the data of the answer
         :raises GqlError: Amazon answered with an error or without data
@@ -80,7 +76,7 @@ class AMgql( AMcall ):
         body = json.dumps({
             'operationName':    name,
             'variables':        variables,
-            'extensions':       {'persistedQuery': {'version': 1, 'sha256Hash': self.HASHES[name]}}
+            'extensions':       {'persistedQuery': {'version': 1, 'sha256Hash': self.hashOf(name)}}
         })
         url = self.URL.format( self.credentials.USERTLD )
         resp = requests.post( url=url, headers=self.gqlHeaders(), data=body,
@@ -103,6 +99,72 @@ class AMgql( AMcall ):
             # Part of the answer may be missing; what is there is used.
             self.log('GraphQL {} answered with errors: {}'.format(name, '; '.join(errors)), xbmc.LOGWARNING)
         return answer['data']
+
+    def hashOf( self, name ):
+        """The hash of a query as worked out from the scripts of the web player"""
+        if AMgql.storedHashes is None:
+            AMgql.storedHashes = {}
+            try:
+                with open(self.dataFile('hashes.json'), encoding='utf-8') as file:
+                    AMgql.storedHashes = self.validHashes(json.load(file))
+            except (OSError, ValueError):
+                pass
+        if name not in AMgql.storedHashes:
+            raise GqlError('The hash of {} is not known, use the setting "Update query hashes"'.format(name))
+        return AMgql.storedHashes[name]
+
+    def haveHashes( self ):
+        """Whether an update of the hashes found any, whichever queries they are for"""
+        try:
+            self.hashOf('')
+        except GqlError:
+            pass
+        return bool(AMgql.storedHashes)
+
+    @classmethod
+    def validHashes( cls, found ):
+        """Of what was found only the hashes of the queries the add-on asks, and only if they look like hashes"""
+        if not isinstance(found, dict):
+            return {}
+        return {n: h for n, h in found.items() if n in cls.QUERIES and isinstance(h, str) and re.fullmatch(r'[0-9a-f]{64}', h)}
+
+    def refreshHashes( self, tld, progress=None ):
+        """
+        Work the hashes out from the scripts of the web player and keep them (the user's own update, see hashes.py).
+        :param str tld:     top level domain of the customer's Amazon site
+        :param progress:    function(done, known) -> bool, False stops
+        :return: (hashes that changed, queries of the add-on the scripts do not tell, scripts read), None if stopped
+        """
+        def fetch( url ):
+            answer = requests.get(url, timeout=(10, 60), headers={
+                'User-Agent': self.userAgent, 'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                'Accept-Language': (self.credentials.LOCALE or 'de_DE').replace('_', '-') + ',en;q=0.8'})
+            if answer.status_code != 200:
+                raise GqlError('HTTP {} for {}'.format(answer.status_code, url))
+            return answer.text
+        found, errors = {}, []
+        count = hashes.fromSite(fetch, 'https://music.amazon.{}'.format(tld), found,
+                                lambda done, known: progress(done, known) if progress else True, errors, time.sleep)
+        for e in errors:
+            self.log('Script of the web player not read: {}'.format(e), xbmc.LOGWARNING)
+        self.log('{} scripts of the web player read, {} of their modules hold queries'.format(count, len(found)))
+        worked, failed = hashes.compute(found)
+        for f in failed:
+            self.log('Hash not worked out: {}'.format(f), xbmc.LOGWARNING)
+        new = self.validHashes(worked)
+        missing = sorted(n for n in self.QUERIES if n not in new)
+        if not new:
+            return None
+        self.haveHashes()
+        known = AMgql.storedHashes
+        changed = sorted(n for n in new if new[n] != known.get(n))
+        kept = {n: known[n] for n in missing if n in known}
+        kept.update(new)
+        os.makedirs(self.G['addonUDatFo'], exist_ok=True)
+        with open(self.dataFile('hashes.json'), 'w', encoding='utf-8') as file:
+            json.dump(kept, file)
+        AMgql.storedHashes = kept
+        return changed, missing, count
 
     def gqlHeaders( self ):
         """
@@ -167,13 +229,14 @@ class AMgql( AMcall ):
     def album( self, asin ):
         """An album with its songs, None if the catalogue has no album of that id"""
         return self.query('AlbumDetailPage', {
-            'id': asin, 'isAuthenticated': True, 'includeMerch': False, 'includeAlbumAbout': False
+            'id': asin, 'isAuthenticated': True, 'includeMerch': False, 'includeAlbumAbout': False,
+            'includePurchaseOptions': False, 'includePreorderMessage': False
         }).get('album')
 
     def playlist( self, asin ):
         """A playlist with its songs, None if there is none of that id"""
         return self.query('playlistDetail', {
-            'id': asin, 'firstLimit': self.PLAYLIST_TRACKS, 'isAuthenticated': True, 'includeCollaborators': False
+            'id': asin, 'firstLimit': self.PLAYLIST_TRACKS, 'isAuthenticated': True, 'includeCollaborators': False, 'includePurchaseOptions': False
         }).get('playlist')
 
     def searchMore( self, kind, text, cursor=None ):
@@ -195,7 +258,7 @@ class AMgql( AMcall ):
         """
         variables = {
             'id': rid, 'firstLimit': self.SEE_MORE_PAGE, 'isAuthenticated': True, 'audiobooksEnabled': True,
-            'merchEnabled': False, 'categoryInEntityUnionEnabled': False
+            'merchEnabled': False, 'categoryInEntityUnionEnabled': True
         }
         if cursor:
             variables['afterCursor'] = cursor
@@ -239,7 +302,21 @@ class AMgql( AMcall ):
         return [shelf for shelf in nodes(connection) if nodes(shelf.get('recommendedContent'))], nextCursor(connection)
 
     def stations( self ):
-        """The radio stations: those made for the customer, then those of everybody"""
+        """
+        The radio stations: the list of stations the web player shows under "radio stations", with the
+        older query for the stations of the customer as a fall back
+        """
+        try:
+            found, cursor = [], None
+            for _ in range(3):
+                page, cursor = self.recommender(self.STATIONS_LIST, cursor)
+                found.extend(n for n in page if n.get('__typename', 'Station') == 'Station')
+                if not cursor:
+                    break
+            if found:
+                return found
+        except GqlError as e:
+            self.log('Station list: {}'.format(e), xbmc.LOGWARNING)
         data = self.query('getStations', {'limit': self.STATIONS})
         found, seen = [], set()
         for connection in ((data.get('user') or {}).get('topStations'), data.get('topStations')):

@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='UTF-8'?>
-<addons><addon id="plugin.audio.amazonmedia"
+<addons>
+<addon id="plugin.audio.amazonmedia"
        name="Amazon Media"
-       version="2.3.0"
+       version="2.3.1"
        provider-name="spacy">
   <requires>
     <import addon="xbmc.python" version="3.0.0"/>
@@ -22,12 +23,17 @@
     <summary lang="en_GB">Unofficial Amazon Music Add-on</summary>
     <description lang="en_GB">Unofficial Kodi Amazon Music Add-on - Kodi extention to browse and play Amazon Music songs. An Amazon account is necessary. Inputstream Adaptiv needs to be activated and the latest widevine verion installed.</description>
     <disclaimer lang="en_GB">Some parts of this addon may not be legal in your country of residence - please check with your local laws before installing. All used images are from Amazon.</disclaimer>
-    <news>v2.3.0
+    <news>v2.3.1
+- Fixed: The query hashes are now found completely. The web player's page scripts with brackets in their names ([id], [artistName] ...) were skipped, so albums and "Show all" of the search stayed without a hash.
+- Fixed: Opening a shelf of a genre failed (KeyError: 'id') when Amazon listed sub-genres without details.
+
+v2.3.0
 - Back in spacy's repository, with the versions 2.0.0 to 2.2.3 by Kai Sommerfeld taken over. You have to sign in once more.
 - The requests follow the current web player of Amazon Music.
 - New: Songs you own are asked for as the web player does and come without DRM, on every platform.
 - New: After Amazon refused the DRM licence for a missing Verified Media Path, the next song is asked for as an unverified client, as the web player does. Not tried on a real account yet.
 - New: Search, recommendations, charts, new releases, playlists, genres and radio stations come from the GraphQL interface of the current web player.
+- New: After the sign-in the add-on asks whether to work out the query hashes of the current web player; the setting "Update query hashes" repeats it after an update of Amazon.
 - Fixed: Sign-in: when Amazon asks for a code sent by SMS, a dialog with OK (enter the code), Resend code and Verify with WhatsApp is shown.
 </news>
     <assets>
@@ -35,4 +41,24 @@
       <fanart>fanart.jpg</fanart>
     </assets>
   </extension>
-</addon></addons>
+</addon>
+
+<addon id="repository.spacys.plugins" name="Spacy's Repository" version="0.0.3" provider-name="spacy">
+	<requires>
+		<import addon="xbmc.addon" version="12.0.0"/>
+	</requires>
+	<extension point="xbmc.addon.repository" name="Spacy's Repository">
+		<dir>
+			<info compressed="false">https://raw.githubusercontent.com/spacys/mediathek/master/addons.xml</info>
+			<checksum>https://raw.githubusercontent.com/spacys/mediathek/master/addons.xml.md5</checksum>
+			<datadir zip="true">https://raw.githubusercontent.com/spacys/mediathek/master/</datadir>
+		</dir>
+	</extension>
+	<extension point="xbmc.addon.metadata">
+		<summary>Spacy's Repository</summary>
+		<description>Kodi Amazon Music Add-on</description>
+		<disclaimer>Some parts of this addon may not be legal in your country of residence - please check with your local laws before installing.</disclaimer>
+		<platform>all</platform>
+	</extension>
+</addon>
+</addons>

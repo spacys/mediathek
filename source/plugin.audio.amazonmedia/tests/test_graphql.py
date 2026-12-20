@@ -4,7 +4,9 @@ The answers follow what the web player 1.0.11818.0 got in November 2026, cut dow
 the fields the add-on reads.
 """
 
+import hashlib
 import json
+import os
 import unittest
 from http.cookiejar import Cookie
 from urllib.parse import parse_qs, urlparse
@@ -40,6 +42,8 @@ PLAYLIST = {'id': 'B00ZS0A5GQ', 'title': 'Pop-Balladen', 'images': COVER, 'track
 CURSOR = 'tcs-V1_o9M9IU3gY1b8+i4/KiAg=='
 # The query itself, before the tests replace it
 QUERY = gql.AMgql.query
+# Hashes as the update worked them out
+HASHES = {name: hashlib.sha256(name.encode()).hexdigest() for name in gql.AMgql.QUERIES}
 
 
 class Interface(AddonTest):
@@ -54,6 +58,7 @@ class Interface(AddonTest):
         self.addCleanup(stored.COOKIE.clear)
         self.patch(AMtools, 'load', lambda tools: stored)
         posted = self.patch(gql.requests, 'post', side_effect=list(answers))
+        self.patch(gql.AMgql, 'storedHashes', dict(HASHES))
         return gql.AMgql(), posted
 
     def test_the_query_goes_by_its_name_variables_and_hash_without_its_text(self):
@@ -63,8 +68,9 @@ class Interface(AddonTest):
         self.assertEqual(sent['url'], 'https://gql.music.amazon.de/')
         self.assertEqual(json.loads(sent['data']), {
             'operationName': 'AlbumDetailPage',
-            'variables': {'id': 'B0FMYTYHQR', 'isAuthenticated': True, 'includeMerch': False, 'includeAlbumAbout': False},
-            'extensions': {'persistedQuery': {'version': 1, 'sha256Hash': gql.AMgql.HASHES['AlbumDetailPage']}}})
+            'variables': {'id': 'B0FMYTYHQR', 'isAuthenticated': True, 'includeMerch': False, 'includeAlbumAbout': False,
+                                 'includePurchaseOptions': False, 'includePreorderMessage': False},
+            'extensions': {'persistedQuery': {'version': 1, 'sha256Hash': HASHES['AlbumDetailPage']}}})
         self.assertEqual(sent['timeout'], (10, 30))
 
     def test_it_signs_in_by_the_cookies_and_the_csrf_tokens_as_the_web_player_does(self):
@@ -82,6 +88,13 @@ class Interface(AddonTest):
         g, posted = self.ask(Response({'errors': [{'message': 'PersistedQueryNotFound'}], 'data': None}))
         with self.assertRaisesRegex(gql.GqlError, 'PersistedQueryNotFound'):
             g.album('B0FMYTYHQR')
+
+    def test_a_query_without_a_known_hash_is_an_error_that_names_the_update(self):
+        g, posted = self.ask()
+        self.patch(gql.AMgql, 'storedHashes', {})
+        with self.assertRaisesRegex(gql.GqlError, 'Update query hashes'):
+            g.album('B0FMYTYHQR')
+        self.assertEqual(posted.call_count, 0)
 
     def test_an_answer_with_errors_and_a_status_of_294_still_gives_its_data(self):
         g, posted = self.ask(Response({'data': {'album': ALBUM}, 'errors': [{'message': 'PlaylistId x was not found.'}]}, 294))
@@ -297,20 +310,34 @@ class Browsing(AddonTest):
         self.assertEqual(parse_qs(urlparse(shelf_url).query)['asin'], ['uri:///category/kF5AsCSx/6f8a'])
         del Kodi.items[:]
         content = [dict(PLAYLIST, __typename='Playlist'), dict(ALBUM, __typename='Album'),
-                   {'__typename': 'Category', 'id': 'sub1', 'name': 'Deutschpop'}]
+                   {'__typename': 'Category', 'id': 'sub1', 'name': 'Deutschpop'}, {'__typename': 'Category'}]
         self.charted(clicked(shelf_url), content)
         self.assertEqual(self.asked('RecommenderSeeMorePage')[0]['id'], 'uri:///category/kF5AsCSx/6f8a')
+        self.assertTrue(self.asked('RecommenderSeeMorePage')[0]['categoryInEntityUnionEnabled'])
         self.assertEqual([parse_qs(urlparse(url).query)['mode'] for url, li, folder in Kodi.items],
                          [['lookup'], ['lookup'], ['getGenre']])
 
     STATIONS = {'user': {'topStations': connection({'id': 'A1L791OPWXY55I', 'name': 'Nena'})},
                 'topStations': connection({'id': 'AUTF210RZQL6', 'name': 'Feeling Happy'}, {'id': 'A1L791OPWXY55I', 'name': 'Nena'})}
 
-    def test_the_stations_are_those_made_for_the_customer_then_the_others(self):
-        labels, old = self.answer('mode=getStations', {'getStations': self.STATIONS})
+    def stations_page(self, *nodes):
+        return {'recommender': {'edges': [{'node': {'recommendedContent': connection(*nodes)}}]}}
+
+    def test_the_stations_are_those_of_the_list_the_web_player_opens(self):
+        page = self.stations_page({'__typename': 'Station', 'id': 'A1L791OPWXY55I', 'name': 'Nena'},
+                                  {'__typename': 'Playlist', 'id': 'B00ZS0A5GQ', 'title': 'Not a station'},
+                                  {'__typename': 'Station', 'id': 'AUTF210RZQL6', 'name': 'Feeling Happy'})
+        labels, old = self.answer('mode=getStations', {'RecommenderSeeMorePage': page})
         self.assertEqual([label for label, folder in labels], ['Nena', 'Feeling Happy'])
+        self.assertEqual(self.asked('RecommenderSeeMorePage')[0]['id'], gql.AMgql.STATIONS_LIST)
         self.assertEqual(parse_qs(urlparse(Kodi.items[0][0]).query)['mode'], ['getStation'])
         self.assertEqual(Kodi.items[0][1].art['icon'].rsplit('/', 1)[-1], 'stations.jpg')
+
+    def test_the_stations_of_the_customer_are_the_fall_back(self):
+        def refused(variables):
+            raise gql.GqlError('RecommenderSeeMorePage answered 200: PersistedQueryNotFound')
+        labels, old = self.answer('mode=getStations', {'RecommenderSeeMorePage': refused, 'getStations': self.STATIONS})
+        self.assertEqual([label for label, folder in labels], ['Nena', 'Feeling Happy'])
 
     def test_a_station_lists_the_songs_of_a_new_queue_and_offers_more(self):
         queue = {'createQueue': {'queue': {'current': connection({'id': 'B0BRYK1WQC', 'duration': 200}),
@@ -326,13 +353,6 @@ class Browsing(AddonTest):
         self.assertEqual([li.label for url, li, folder in Kodi.items[:2]], ['Song WQC', 'Song ZTY'])
         self.assertEqual([folder for url, li, folder in Kodi.items], [False, False, True])
         self.assertEqual(parse_qs(urlparse(Kodi.items[2][0]).query)['asin'], ['A1L791OPWXY55I'])
-
-
-class Hashes(unittest.TestCase):
-    def test_every_hash_is_a_sha256(self):
-        for name, value in gql.AMgql.HASHES.items():
-            with self.subTest(query=name):
-                self.assertRegex(value, r'^[0-9a-f]{64}$')
 
 
 class Failing(AddonTest):
@@ -354,6 +374,145 @@ class Failing(AddonTest):
         old = self.patch(AMcall, 'amzCall', return_value={'resultList': [], 'nextToken': None, 'albumList': []})
         AmazonMedia().reqDispatch()
         self.gql.assert_not_called()
+
+
+def script(*modules):
+    """A script of the web player with modules (id, dependencies, body)"""
+    return ''.join('__d(function(g,r,i,a,m,_e,d){%s},%d,[%s]);' % (body, mid, ','.join(map(str, deps))) for mid, deps, body in modules)
+
+
+CDN = 'https://cdn.example.net/release/web/1.2.3'
+PAGE = '<script>window.assetPathPrefix = "%s"</script><script src="%s/_expo/static/js/web/entry-1.js" defer></script>' % (CDN, CDN)
+ENTRY = script((1, [], 'const L="_expo/static/js/web/lazy-9.js";const A=(0,r(d[0]).graphql)("query AlbumDetailPage($id: ID!) { album(id: $id) { title } }",[]);'))
+SCRIPT_HASH = '0d45feab90f6cc3541ee5d5ee56a0ba7c3fa6b8b2b4e1ee1ca6e6b0b0d4ef7cb'
+
+
+class UpdateOfTheHashes(AddonTest):
+    """The user's own update, worked out from the scripts of the web player."""
+
+    def ask(self, pages):
+        asked = []
+
+        def get(url, **kwargs):
+            asked.append(url)
+            return Response(pages[url])
+        self.patch(gql.requests, 'get', side_effect=get)
+        self.patch(gql.AMgql, 'storedHashes', None)
+        return asked
+
+    def test_it_reads_the_scripts_the_page_names_and_keeps_the_hashes_of_the_queries_it_knows(self):
+        asked = self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': ENTRY})
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual((count, changed), (1, ['AlbumDetailPage']))
+        self.assertIn('playlistDetail', missing)
+        with open(os.path.join(Kodi.profile, 'hashes.json'), encoding='utf-8') as file:
+            kept = json.load(file)
+        self.assertEqual(list(kept), ['AlbumDetailPage'])
+        self.assertEqual(gql.AMgql().hashOf('AlbumDetailPage'), kept['AlbumDetailPage'])
+
+    def test_hashes_the_scripts_do_not_tell_stay_as_an_earlier_update_found_them(self):
+        with open(os.path.join(Kodi.profile, 'hashes.json'), 'w', encoding='utf-8') as file:
+            json.dump({'playlistDetail': 'ab' * 32, 'AlbumDetailPage': 'cd' * 32}, file)
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': ENTRY})
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual(changed, ['AlbumDetailPage'])
+        with open(os.path.join(Kodi.profile, 'hashes.json'), encoding='utf-8') as file:
+            self.assertEqual(json.load(file)['playlistDetail'], 'ab' * 32)
+
+    def test_after_the_sign_in_the_hashes_are_worked_out_when_there_are_none(self):
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': ENTRY})
+        invoke('mode=getAllSongs')
+        stored = signed_in(AMaccess())
+        self.patch(AMtools, 'load', lambda tools: stored)
+        AmazonMedia().reqDispatch()
+        self.assertEqual(len(Kodi.asked), 1)
+        self.assertTrue(os.path.exists(os.path.join(Kodi.profile, 'hashes.json')))
+
+    def test_a_no_to_the_question_shows_the_content_and_the_question_is_not_asked_again_until_kodi_restarts(self):
+        asked = self.ask({})
+        Kodi.answer = False
+        for _ in range(2):
+            invoke('mode=getAllSongs')
+            stored = signed_in(AMaccess())
+            self.patch(AMtools, 'load', lambda tools: stored)
+            AmazonMedia().reqDispatch()
+        self.assertEqual((asked, len(Kodi.asked)), ([], 1))
+
+    def test_hashes_for_only_some_queries_are_not_asked_for_again(self):
+        lazy = script((2, [], 'const B=(0,r(d[0]).graphql)("query playlistDetail($id: ID!) { playlist(id: $id) { title } }",[]);'))
+        entry = script((1, [], 'const B=(0,r(d[0]).graphql)("query playlistDetail($id: ID!) { playlist(id: $id) { title } }",[]);'))
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': entry})
+        for _ in range(2):
+            invoke('mode=getAllSongs')
+            stored = signed_in(AMaccess())
+            self.patch(AMtools, 'load', lambda tools: stored)
+            AmazonMedia().reqDispatch()
+        self.assertEqual(len(Kodi.asked), 1)
+
+    def test_the_hashes_are_not_worked_out_again_when_there_are(self):
+        asked = self.ask({})
+        self.patch(gql.AMgql, 'storedHashes', dict(HASHES))
+        invoke('mode=getAllSongs')
+        stored = signed_in(AMaccess())
+        self.patch(AMtools, 'load', lambda tools: stored)
+        AmazonMedia().reqDispatch()
+        self.assertEqual(asked, [])
+
+    def test_a_script_named_by_its_path_only_is_read_below_the_folder_of_the_release(self):
+        lazy = script((2, [], 'const B=(0,r(d[0]).graphql)("query playlistDetail($id: ID!) { playlist(id: $id) { title } }",[]);'))
+        asked = self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': ENTRY,
+                          CDN + '/_expo/static/js/web/lazy-9.js': lazy})
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual((count, sorted(changed)), (2, ['AlbumDetailPage', 'playlistDetail']))
+        self.assertIn(CDN + '/_expo/static/js/web/lazy-9.js', asked)
+
+    def test_the_last_module_of_a_script_is_read_though_a_source_map_comment_follows_it(self):
+        last = ENTRY + '\n//# sourceMappingURL=/_expo/static/js/web/entry-1.js.map\n//# debugId=1\n'
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': last})
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual(changed, ['AlbumDetailPage'])
+
+    def test_a_script_of_a_route_with_brackets_in_its_name_is_asked_for_with_the_brackets_encoded(self):
+        entry = script((1, [], 'const L="_expo/static/js/web/[id]-9.js";'))
+        route = script((2, [], 'const B=(0,r(d[0]).graphql)("query playlistDetail($id: ID!) { playlist(id: $id) { title } }",[]);'))
+        asked = self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': entry,
+                          CDN + '/_expo/static/js/web/%5Bid%5D-9.js': route})
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual((count, changed), (2, ['playlistDetail']))
+
+    def test_a_script_that_cannot_be_fetched_does_not_stop_the_others(self):
+        page = PAGE + '<script src="%s/_expo/static/js/web/__runtime-1.js"></script>' % CDN
+        asked = self.ask({'https://music.amazon.de': page, CDN + '/_expo/static/js/web/entry-1.js': ENTRY})
+        self.patch(gql.requests, 'get', side_effect=lambda url, **kw: Response('', 404) if 'runtime' in url else Response({'https://music.amazon.de': page, CDN + '/_expo/static/js/web/entry-1.js': ENTRY}[url]))
+        changed, missing, count = gql.AMgql().refreshHashes('de')
+        self.assertEqual((count, changed), (1, ['AlbumDetailPage']))
+        self.assertTrue([m for m in Kodi.log if 'runtime-1.js' in str(m)])
+
+    def test_resetting_the_addon_deletes_the_hashes_but_resetting_the_sign_in_keeps_them(self):
+        path = os.path.join(Kodi.profile, 'hashes.json')
+        for mode, kept in (('resetCredentials', True), ('resetAddon', False)):
+            with open(path, 'w', encoding='utf-8') as file:
+                json.dump({'playlistDetail': 'ab' * 32}, file)
+            invoke('mode=' + mode)
+            AmazonMedia().reqDispatch()
+            self.assertEqual(os.path.exists(path), kept, mode)
+
+    def test_scripts_without_queries_change_nothing(self):
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': 'nothing'})
+        self.assertIsNone(gql.AMgql().refreshHashes('de'))
+        self.assertFalse(os.path.exists(os.path.join(Kodi.profile, 'hashes.json')))
+
+    def test_the_button_tells_what_came_out(self):
+        self.ask({'https://music.amazon.de': PAGE, CDN + '/_expo/static/js/web/entry-1.js': ENTRY})
+        invoke('mode=updateHashes')
+        AmazonMedia().reqDispatch()
+        self.assertIn('1 query hashes changed, 1', Kodi.oks[0].replace('{}', ''))
+
+    def test_the_button_tells_when_the_scripts_cannot_be_read(self):
+        self.patch(gql.requests, 'get', side_effect=gql.requests.ConnectionError('offline'))
+        invoke('mode=updateHashes')
+        AmazonMedia().reqDispatch()
+        self.assertEqual(len(Kodi.oks), 1)
 
 
 if __name__ == '__main__':

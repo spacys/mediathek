@@ -220,3 +220,39 @@ msgstr "Setzt alle Einstellungen zurück und löscht die gespeicherte Anmeldung.
 msgctxt "#30125"
 msgid "Deletes the stored sign-in. You sign in again the next time you open the add-on."
 msgstr "Löscht die gespeicherte Anmeldung. Beim nächsten Öffnen des Addons ist eine neue Anmeldung nötig."
+
+msgctxt "#30126"
+msgid "Update query hashes"
+msgstr "Abfrage-Hashes aktualisieren"
+
+msgctxt "#30127"
+msgid "Reads the web player of Amazon Music and updates what the add-on needs to ask it. The add-on does this once after the sign-in; use it when lists show an error such as PersistedQueryNotFound."
+msgstr "Liest den Web-Player von Amazon Music und aktualisiert, was das Addon zum Abfragen braucht. Das Addon tut das einmal nach der Anmeldung; nutzen, wenn Listen einen Fehler wie PersistedQueryNotFound zeigen."
+
+msgctxt "#30128"
+msgid "Update query hashes"
+msgstr "Abfrage-Hashes aktualisieren"
+
+msgctxt "#30129"
+msgid "Reading script {} of {} …"
+msgstr "Lese Skript {} von {} …"
+
+msgctxt "#30130"
+msgid "{} query hashes changed, {} scripts of the web player read."
+msgstr "{} Abfrage-Hashes geändert, {} Skripte des Web-Players gelesen."
+
+msgctxt "#30131"
+msgid "The scripts of the web player could not be read. Try again later."
+msgstr "Die Skripte des Web-Players konnten nicht gelesen werden. Später erneut versuchen."
+
+msgctxt "#30132"
+msgid "No query hashes found in the scripts. Nothing was changed."
+msgstr "In den Skripten wurden keine Abfrage-Hashes gefunden. Nichts wurde geändert."
+
+msgctxt "#30133"
+msgid "Not found in the scripts, so unchanged: {}"
+msgstr "In den Skripten nicht gefunden, daher unverändert: {}"
+
+msgctxt "#30134"
+msgid "The add-on needs the query data of Amazon's current web player to show your music. Read it now? It takes a moment and needs no further input."
+msgstr "Das Addon braucht die Abfragedaten des aktuellen Amazon-Web-Players, um deine Musik anzuzeigen. Jetzt einlesen? Das dauert einen Moment und erfordert keine weitere Eingabe."

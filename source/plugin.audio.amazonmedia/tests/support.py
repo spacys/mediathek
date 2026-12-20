@@ -68,6 +68,10 @@ class Kodi:
     builtins = []
     notifications = []
     progress = []
+    oks = []
+    asked = []
+    answer = True
+    properties = {}
     directories = []
     items = []
     category = None
@@ -148,13 +152,34 @@ class _Dialog:
     def yesnocustom(self, *args, **kwargs):
         return 1
 
+    def yesno(self, heading, message, *args, **kwargs):
+        Kodi.asked.append(message)
+        return Kodi.answer
+
+    def ok(self, heading, message):
+        Kodi.oks.append(message)
+
     def notification(self, heading, message, icon='info', time=5000, sound=True):
         Kodi.notifications.append({'heading': heading, 'message': message, 'icon': icon})
+
+
+class _Window:
+    def __init__(self, window_id=0):
+        pass
+
+    def getProperty(self, key):
+        return Kodi.properties.get(key, '')
+
+    def setProperty(self, key, value):
+        Kodi.properties[key] = value
 
 
 class _DialogProgress:
     def create(self, heading, message=''):
         Kodi.progress.append(message)
+
+    def update(self, percent, message=''):
+        pass
 
     def iscanceled(self):
         return False
@@ -193,6 +218,7 @@ class _ListItem:
         self.context_menu = list(items)
 
 
+xbmcgui.Window = _Window
 xbmcgui.Dialog, xbmcgui.DialogProgress, xbmcgui.ListItem = _Dialog, _DialogProgress, _ListItem
 
 # xbmcaddon
@@ -327,10 +353,12 @@ class AddonTest(unittest.TestCase):
     def setUp(self):
         Kodi.profile = tempfile.mkdtemp()
         Kodi.settings = dict(DEFAULTS)
-        for record in (Kodi.log, Kodi.builtins, Kodi.notifications, Kodi.progress,
+        for record in (Kodi.log, Kodi.builtins, Kodi.notifications, Kodi.progress, Kodi.oks, Kodi.asked,
                        Kodi.directories, Kodi.items):
             del record[:]
         Kodi.typed = ''
+        Kodi.answer = True
+        Kodi.properties.clear()
         del Kodi.headings[:]
         Kodi.category = None
         Kodi.content = None
@@ -341,6 +369,9 @@ class AddonTest(unittest.TestCase):
         # The GraphQL interface is asked first; a test of the older interfaces has it fail.
         from resources.lib import gql
         self.gql = self.patch(gql.AMgql, 'query', side_effect=gql.GqlError('not asked in this test'))
+        # The hashes were worked out after the sign-in
+        import hashlib
+        self.patch(gql.AMgql, 'storedHashes', {n: hashlib.sha256(n.encode()).hexdigest() for n in gql.AMgql.QUERIES})
 
     def tearDown(self):
         shutil.rmtree(Kodi.profile, ignore_errors=True)
