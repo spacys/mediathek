@@ -42,23 +42,4 @@ v2.3.0
     </assets>
   </extension>
 </addon>
-
-<addon id="repository.spacys.plugins" name="Spacy's Repository" version="0.0.3" provider-name="spacy">
-	<requires>
-		<import addon="xbmc.addon" version="12.0.0"/>
-	</requires>
-	<extension point="xbmc.addon.repository" name="Spacy's Repository">
-		<dir>
-			<info compressed="false">https://raw.githubusercontent.com/spacys/mediathek/master/addons.xml</info>
-			<checksum>https://raw.githubusercontent.com/spacys/mediathek/master/addons.xml.md5</checksum>
-			<datadir zip="true">https://raw.githubusercontent.com/spacys/mediathek/master/</datadir>
-		</dir>
-	</extension>
-	<extension point="xbmc.addon.metadata">
-		<summary>Spacy's Repository</summary>
-		<description>Kodi Amazon Music Add-on</description>
-		<disclaimer>Some parts of this addon may not be legal in your country of residence - please check with your local laws before installing.</disclaimer>
-		<platform>all</platform>
-	</extension>
-</addon>
 </addons>
